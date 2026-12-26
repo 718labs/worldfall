@@ -1,0 +1,54 @@
+import assert from "node:assert";
+import { MAPS, reinforcements, continentBonus, tradeValue, isValidSet, resolveBattle, connectedOwn, checkWinner } from "../src/engine.js";
+
+let passed = 0; const ok = (name, fn) => { fn(); passed++; console.log("ok -", name); };
+
+ok("map sizes", () => {
+  assert.equal(MAPS.quick.territories.length, 24);
+  assert.equal(MAPS.world.territories.length, 42);
+  assert.equal(MAPS.world.regions.length, 6);
+});
+ok("adjacency symmetric and connected", () => {
+  for (const m of Object.values(MAPS)) {
+    for (const t of m.territories) for (const n of t.adjacent)
+      assert.ok(m.territories[n].adjacent.includes(t.id), `${t.name}->${n}`);
+    const seen = new Set([0]), q = [0];
+    while (q.length) for (const n of m.territories[q.pop()].adjacent) if (!seen.has(n)) { seen.add(n); q.push(n); }
+    assert.equal(seen.size, m.territories.length);
+  }
+});
+ok("reinforcements floor and continent bonus", () => {
+  const m = MAPS.quick, owners = new Array(24).fill(1);
+  owners[0] = owners[1] = owners[2] = 0;
+  assert.equal(reinforcements(m, owners, 0), 3);
+  m.regions[0].territories.forEach(t => owners[t] = 0);
+  assert.equal(continentBonus(m, owners, 0), 2);
+  assert.equal(reinforcements(m, owners, 0), 3 + 2);
+});
+ok("card sets and escalating values", () => {
+  assert.ok(isValidSet(["infantry", "infantry", "infantry"]));
+  assert.ok(isValidSet(["infantry", "cavalry", "artillery"]));
+  assert.ok(isValidSet(["infantry", "cavalry", "wild"]));
+  assert.ok(!isValidSet(["infantry", "infantry", "cavalry"]));
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map(tradeValue), [4, 6, 8, 10, 12, 15, 20, 25]);
+});
+ok("dice ties go to defender", () => {
+  assert.deepEqual(resolveBattle([6, 5, 1], [6, 4]), { atkLoss: 1, defLoss: 1 });
+  assert.deepEqual(resolveBattle([3], [3]), { atkLoss: 1, defLoss: 0 });
+  assert.deepEqual(resolveBattle([6, 6], [1, 1]), { atkLoss: 0, defLoss: 2 });
+});
+ok("fortify path through own territories only", () => {
+  const m = MAPS.quick, owners = new Array(24).fill(1);
+  owners[0] = owners[1] = owners[2] = 0;
+  assert.ok(connectedOwn(m, owners, 0, 0, 2));
+  owners[1] = 1;
+  assert.ok(!connectedOwn(m, owners, 0, 0, 2));
+});
+ok("win by domination and target", () => {
+  const base = { players: [{}, {}], owners: new Array(24).fill(0), turn: 0, winMode: "domination", target: 16 };
+  assert.equal(checkWinner(base), 0);
+  const t = { ...base, owners: [...new Array(16).fill(0), ...new Array(8).fill(1)], winMode: "target" };
+  assert.equal(checkWinner(t), 0);
+  assert.equal(checkWinner({ ...t, turn: 1 }), null);
+});
+console.log(`${passed} tests passed`);

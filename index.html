@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<title>Worldfall — Conquer the Map</title>
+<meta name="description" content="Original client-only territory conquest game. Two maps, 2–6 pass-and-play, dice battles, continent bonuses and escalating card sets. Offline PWA."/>
+<meta name="theme-color" content="#0F172A"/>
+<link rel="icon" href="favicon.ico" sizes="any"/><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"/><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="src/styles/app.css?v=20261226-wf00001"/>
+<link rel="manifest" href="manifest.webmanifest"/><meta name="mobile-web-app-capable" content="yes"/><meta name="apple-mobile-web-app-capable" content="yes"/><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/><meta name="apple-mobile-web-app-title" content="Worldfall"/>
+</head><body>
+<div class="app-shell">
+<header class="topbar"><div class="brand"><span class="brand-mark" aria-hidden="true">⚔</span><div><div class="brand-name">Worldfall</div><div class="brand-sub">Deploy · Attack · Fortify</div></div></div>
+<div class="topbar-actions"><button id="stats-btn" class="icon-btn" aria-label="Statistics">▦</button><button id="rules-btn" class="icon-btn" aria-label="How to play">?</button><button id="theme-btn" class="icon-btn" aria-label="Toggle theme">◐</button><button id="sound-btn" class="icon-btn" aria-label="Toggle sound">♪</button></div></header>
+
+<section id="setup" class="panel">
+<h1>New game</h1>
+<p class="explain">Pass-and-play territory conquest for 2–6 players on one phone. Tap a territory, then tap a full-sentence action below the map.</p>
+<label class="field">Map
+<select id="map-select"><option value="quick">The Shattered Coast — quick, 24 territories</option><option value="world">Worldfall — world, 42 territories</option></select></label>
+<label class="field">Players
+<select id="count-select"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select></label>
+<div id="name-fields"></div>
+<label class="field">Win by
+<select id="win-select"><option value="target">Quick target — first to hold the target</option><option value="domination">World domination — conquer everything</option></select></label>
+<label class="field" id="target-wrap">Target territories <input id="target-input" type="number" min="5" max="42" value="16"/></label>
+<label class="check"><input id="auto-place" type="checkbox" checked/> Auto-place starting armies (faster)</label>
+<button id="start-btn" class="primary">Start the conquest</button>
+<button id="resume-btn" class="secondary" hidden>Resume saved game</button>
+</section>
+
+<section id="game" hidden>
+<div id="turn-banner" class="turn-banner"></div>
+<div class="map-wrap">
+<svg id="map" viewBox="0 0 1000 600" role="img" aria-label="Game map"></svg>
+<div class="zoom"><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button><button id="zoom-reset" aria-label="Reset zoom">⌂</button></div>
+</div>
+<div id="players-bar" class="players-bar"></div>
+<div id="action-bar" class="action-bar"></div>
+<div id="cards-bar" class="cards-bar"></div>
+<div id="log" class="log" aria-live="polite"></div>
+<div class="game-actions"><button id="new-game-btn" class="secondary">New game</button></div>
+</section>
+
+<dialog id="rules-dialog"><h2>How to play Worldfall</h2>
+<p><strong>Goal:</strong> conquer every territory, or in quick-target mode be first to hold the target number of territories at the start of your turn.</p>
+<p><strong>Each turn:</strong> 1) Trade card sets if you want (you must trade with 5 or more cards). A set is three of a kind, one of each symbol, or any set with a wild. Trades pay 4, 6, 8, 10, 12, 15, then +5 each time. 2) Deploy reinforcements: one army for every three territories (minimum 3), plus a bonus for holding a whole region. 3) Attack neighboring enemy territories: roll up to 3 dice, the defender up to 2, highest dice pair off, ties go to the defender. Capture a territory and you must move armies in. 4) Fortify once, moving armies between your connected territories.</p>
+<p>Capture at least one territory on your turn to draw a card. Eliminate a player and you take their cards. Pass the phone when your turn ends.</p>
+<h3>Install on your phone</h3>
+<p>Android: tap Install app when offered, or use the browser menu → Install app. iPhone/iPad: in Safari tap Share → Add to Home Screen. Desktop Chrome/Edge: use the install icon in the address bar. Installed, Worldfall plays full-screen and offline; your game and stats stay on this device.</p>
+<button class="primary close-dialog">Got it</button></dialog>
+
+<dialog id="stats-dialog"><h2>Statistics</h2><div id="stats-body"></div><button class="primary close-dialog">Close</button></dialog>
+</div>
+<script type="module" src="src/app.js?v=20261226-wf00001"></script>
+<script src="src/pwa.js?v=20261226-wf00001"></script>
+</body></html>
