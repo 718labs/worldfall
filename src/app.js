@@ -1,5 +1,5 @@
-import { MAPS, PLAYER_COLORS, SYMBOLS, territoriesOf, reinforcements, tradeValue, isValidSet, rollDice, resolveBattle, connectedOwn, checkWinner, initialArmies, shuffle, NEUTRAL_COLOR, WORLD_SEA_ROUTES } from "./engine.js?v=20261230-wf00005";
-import { clampView, zoomBy, panBy, pinchView, doubleTapWidth, annotationScale, HOME_VIEW } from "./view.js?v=20261230-wf00005";
+import { MAPS, PLAYER_COLORS, SYMBOLS, territoriesOf, reinforcements, tradeValue, isValidSet, rollDice, resolveBattle, connectedOwn, checkWinner, initialArmies, shuffle, NEUTRAL_COLOR, WORLD_SEA_ROUTES } from "./engine.js?v=20261230-wf00006";
+import { clampView, zoomBy, panBy, pinchView, doubleTapWidth, annotationScale, focusView, nearestWithin, viewPoint, HOME_VIEW } from "./view.js?v=20261230-wf00006";
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = "worldfall-save-v1", STATS_KEY = "worldfall-stats-v1";
@@ -174,11 +174,11 @@ function onTerritory(id) {
     return;
   }
   if (state.phase === "deploy") {
-    if (own) { selected = id; render(); }
+    if (own) { selected = id; render(); autoZoomTo(id); }
     return;
   }
   if (state.phase === "attack") {
-    if (own && state.armies[id] > 1) { selected = id; targetSel = null; }
+    if (own && state.armies[id] > 1) { selected = id; targetSel = null; render(); autoZoomTo(id); return; }
     else if (!own && selected !== null && map().territories[selected].adjacent.includes(id)) targetSel = id;
     render(); return;
   }
@@ -186,7 +186,7 @@ function onTerritory(id) {
     if (own && selected === null && state.armies[id] > 1) { selected = id; fortifyAmt = state.armies[id] - 1; }
     else if (own && selected !== null && id !== selected && connectedOwn(map(), state.owners, p, selected, id)) targetSel = id;
     else if (own) { selected = id; targetSel = null; fortifyAmt = Math.max(1, state.armies[id] - 1); }
-    render();
+    render(); if (selected === id && targetSel === null) autoZoomTo(id);
   }
 }
 
@@ -412,9 +412,57 @@ function render() {
     : `${cur().name}'s turn<small>${phaseText} · ${territoriesOf(state, state.turn)} territories${state.winMode === "target" ? ` · target ${state.target}` : ""} · pass the phone to ${cur().name}</small>`;
   $("players-bar").innerHTML = state.players.map((pl, i) =>
     `<span class="player-chip ${i === state.turn && state.winner === null ? "active" : ""} ${territoriesOf(state, i) === 0 ? "dead" : ""}" style="background:${pl.color}">${pl.name} · ${territoriesOf(state, i)} terr · ${pl.cards.length} cards</span>`).join("");
+  const hint = $("rotate-hint");
+  if (hint) hint.hidden = !(state.mapId === "world" && !localStorage.getItem("worldfall-rotate-dismissed"));
   renderMap(); renderActions(); renderCards();
   $("log").innerHTML = state.log.map(l => `<div>${l}</div>`).join("");
   if (state.winner === null) save();
+}
+
+
+// Territories a tap can meaningfully act on right now (forgiving taps).
+function actionableIds() {
+  if (!state || state.winner !== null || pendingMove) return [];
+  const p = state.turn, ts = map().territories;
+  if (state.phase === "claim") return ts.filter(t => state.owners[t.id] === -1).map(t => t.id);
+  if (state.phase === "setup" || state.phase === "deploy") return ts.filter(t => state.owners[t.id] === p).map(t => t.id);
+  if (state.phase === "attack") return ts.filter(t =>
+    (state.owners[t.id] === p && state.armies[t.id] > 1) ||
+    (selected !== null && state.owners[t.id] !== p && ts[selected].adjacent.includes(t.id))).map(t => t.id);
+  if (state.phase === "fortify") return ts.filter(t => state.owners[t.id] === p).map(t => t.id);
+  return [];
+}
+// Exact polygon hit wins; otherwise nearest actionable territory within
+// ~48 screen px, so small European territories are tappable at full map.
+function resolveTap(e, hitId) {
+  const ids = actionableIds();
+  if (hitId !== null && ids.includes(hitId)) return hitId;
+  if (!ids.length) return hitId;
+  const f = mapFrac(e), pt = viewPoint(view, f.fx, f.fy);
+  const maxDist = 48 * view.w / f.rectW;
+  const near = nearestWithin(pt, ids.map(id => ({ id, x: map().territories[id].cx, y: map().territories[id].cy })), maxDist);
+  return near ? near.id : hitId;
+}
+// Ease to frame a selected territory + neighbors, only from far out so
+// manual pinch framing is never fought.
+let viewAnim = null;
+function autoZoomTo(id) {
+  if (view.w <= 560) return;
+  const t = map().territories[id];
+  const pts = [t, ...t.adjacent.map(n => map().territories[n])].map(u => ({ x: u.cx, y: u.cy }));
+  animateView(focusView(pts));
+}
+function animateView(to) {
+  if (viewAnim) cancelAnimationFrame(viewAnim);
+  const from = { ...view }, t0 = performance.now(), dur = 380;
+  const step = now => {
+    const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    view = clampView({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, w: from.w + (to.w - from.w) * e });
+    applyView();
+    viewAnim = k < 1 ? requestAnimationFrame(step) : null;
+    if (!viewAnim) renderMap();
+  };
+  viewAnim = requestAnimationFrame(step);
 }
 
 // ---------- map gestures: pinch / drag-pan / double-tap / wheel ----------
@@ -448,7 +496,7 @@ $("zoom-out").addEventListener("click", () => { stopInertia(); view = zoomBy(vie
 $("zoom-reset").addEventListener("click", () => { stopInertia(); view = { ...HOME_VIEW }; renderMap(); });
 const mapEl = $("map");
 mapEl.addEventListener("pointerdown", e => {
-  stopInertia();
+  stopInertia(); if (viewAnim) { cancelAnimationFrame(viewAnim); viewAnim = null; }
   mapEl.setPointerCapture?.(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 1) {
@@ -509,8 +557,8 @@ function endPointer(e) {
     return;
   }
   lastTap = { t: now, x: e.clientX, y: e.clientY };
-  if (g.territory !== null) {
-    const id = g.territory;
+  const id = resolveTap(e, g.territory);
+  if (id !== null) {
     pendingTap = { timer: setTimeout(() => { pendingTap = null; lastTap = null; onTerritory(id); }, 280) };
   }
 }
@@ -523,6 +571,10 @@ mapEl.addEventListener("wheel", e => {
   applyView();
   clearTimeout(wheelTimer); wheelTimer = setTimeout(renderMap, 140);
 }, { passive: false });
+
+$("rotate-dismiss")?.addEventListener("click", () => {
+  localStorage.setItem("worldfall-rotate-dismissed", "1"); $("rotate-hint").hidden = true;
+});
 
 // header
 $("rules-btn").addEventListener("click", () => $("rules-dialog").showModal());

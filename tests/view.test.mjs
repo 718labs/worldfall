@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { clampView, viewPoint, zoomAt, zoomBy, panBy, pinchView, doubleTapWidth, annotationScale, MIN_W, MAX_W, HOME_VIEW } from "../src/view.js";
+import { clampView, viewPoint, zoomAt, zoomBy, panBy, pinchView, doubleTapWidth, annotationScale, focusView, nearestWithin, MIN_W, MAX_W, HOME_VIEW } from "../src/view.js";
 
 let passed = 0; const ok = (name, fn) => { fn(); passed++; console.log("ok -", name); };
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} !~= ${b}`);
@@ -75,4 +75,17 @@ ok("annotation scale shrinks in map units as zoom deepens", () => {
   assert.ok(annotationScale(220) > 0.4); // still readable
 });
 
+
+ok("focusView frames points, caps width", () => {
+  const v = focusView([{x:460,y:120},{x:520,y:180}]);
+  assert.ok(v.w >= MIN_W && v.w <= 560);
+  assert.ok(v.x <= 460 && v.x + v.w >= 520);
+  assert.equal(focusView([{x:0,y:0},{x:1000,y:600}]).w, 560);
+  assert.deepEqual(focusView([]), HOME_VIEW);
+});
+ok("nearestWithin respects distance cap", () => {
+  const cands = [{id:1,x:100,y:100},{id:2,x:300,y:300}];
+  assert.equal(nearestWithin({x:120,y:110}, cands, 50).id, 1);
+  assert.equal(nearestWithin({x:200,y:200}, cands, 50), null);
+});
 console.log(`\n${passed} view tests passed`);

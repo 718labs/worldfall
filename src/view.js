@@ -59,3 +59,26 @@ export function doubleTapWidth(w) {
 export function annotationScale(w) {
   return Math.sqrt(clamp(w, MIN_W, MAX_W) / MAX_W);
 }
+
+// View framing a set of map points with padding, width capped [MIN_W, 560]
+// so auto-zoom never yanks further out than a continent-ish frame.
+export function focusView(points, pad = 70) {
+  if (!points.length) return { ...HOME_VIEW };
+  const xs = points.map(p => p.x), ys = points.map(p => p.y);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const needW = Math.max(...xs) - Math.min(...xs) + pad * 2;
+  const needH = (Math.max(...ys) - Math.min(...ys) + pad * 2) / ASPECT;
+  const w = clamp(Math.max(needW, needH), MIN_W, 560);
+  return clampView({ w, x: cx - w / 2, y: cy - (w * ASPECT) / 2 });
+}
+
+// Nearest candidate (map units) to a map point, within maxDist map units.
+export function nearestWithin(point, candidates, maxDist) {
+  let best = null, bestD = Infinity;
+  for (const c of candidates) {
+    const d = Math.hypot(c.x - point.x, c.y - point.y);
+    if (d < bestD) { bestD = d; best = c; }
+  }
+  return bestD <= maxDist ? best : null;
+}
