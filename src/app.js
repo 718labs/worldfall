@@ -1,4 +1,4 @@
-import { MAPS, PLAYER_COLORS, SYMBOLS, territoriesOf, reinforcements, tradeValue, isValidSet, rollDice, resolveBattle, connectedOwn, checkWinner, initialArmies, shuffle } from "./engine.js";
+import { MAPS, PLAYER_COLORS, SYMBOLS, territoriesOf, reinforcements, tradeValue, isValidSet, rollDice, resolveBattle, connectedOwn, checkWinner, initialArmies, shuffle, NEUTRAL_COLOR } from "./engine.js?v=20261230-wf00002";
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = "worldfall-save-v1", STATS_KEY = "worldfall-stats-v1";
@@ -28,7 +28,7 @@ function renderNameFields() {
     `<div class="name-row"><span class="dot" style="background:${PLAYER_COLORS[i]}"></span><input id="name-${i}" value="Player ${i + 1}" maxlength="18" aria-label="Player ${i + 1} name"/></div>`).join("");
 }
 $("count-select").addEventListener("change", renderNameFields);
-$("map-select").addEventListener("change", () => { $("target-input").value = $("map-select").value === "quick" ? 16 : 28; });
+$("map-select").addEventListener("change", () => { const w = $("map-select").value === "world"; $("target-input").value = w ? 28 : 16; $("setup-mode").value = w ? "classic" : "random"; });
 $("win-select").addEventListener("change", () => { $("target-wrap").hidden = $("win-select").value !== "target"; });
 renderNameFields();
 if (localStorage.getItem(SAVE_KEY)) $("resume-btn").hidden = false;
@@ -41,22 +41,33 @@ $("start-btn").addEventListener("click", () => {
   const players = Array.from({ length: n }, (_, i) => ({
     name: ($(`name-${i}`).value.trim() || `Player ${i + 1}`), color: PLAYER_COLORS[i], cards: [], alive: true,
   }));
-  const dealt = shuffle(m.territories.map(t => t.id));
-  const owners = new Array(m.territories.length), armies = new Array(m.territories.length).fill(1);
-  dealt.forEach((tid, i) => { owners[tid] = i % n; });
+  if (n === 2) players.push({ name: "Neutral", color: NEUTRAL_COLOR, cards: [], alive: true, neutral: true });
   const total = initialArmies(mapId, n);
-  const pools = players.map((_, i) => Math.max(0, total - owners.filter(o => o === i).length));
   const deck = shuffle([...m.territories.map((t, i) => ({ territory: t.id, symbol: SYMBOLS[i % 3] })),
     { territory: null, symbol: "wild" }, { territory: null, symbol: "wild" }]);
-  state = { mapId, players, owners, armies, deck, discard: [], turn: 0, phase: "setup", pools,
+  const classic = $("setup-mode").value === "classic";
+  let owners, armies, pools, phase;
+  if (classic) {
+    owners = new Array(m.territories.length).fill(-1);
+    armies = new Array(m.territories.length).fill(0);
+    pools = players.map(() => total);
+    phase = "claim";
+  } else {
+    const dealt = shuffle(m.territories.map(t => t.id));
+    owners = new Array(m.territories.length); armies = new Array(m.territories.length).fill(1);
+    dealt.forEach((tid, i) => { owners[tid] = i % players.length; });
+    pools = players.map((_, i) => Math.max(0, total - owners.filter(o => o === i).length));
+    phase = "setup";
+  }
+  state = { mapId, players, owners, armies, deck, discard: [], turn: 0, phase, pools,
     deployLeft: 0, tradeCount: 0, captured: false, fortified: false, winner: null,
     winMode: $("win-select").value, target: Math.min(m.territories.length, Math.max(5, +$("target-input").value || 16)),
-    log: [], returnPhase: null, lastDice: null };
-  log(`New game on ${m.name}. ${players[0].name} goes first.`);
-  if ($("auto-place").checked) {
-    players.forEach((_, p) => {
-      const mine = m.territories.filter(t => owners[t.id] === p).map(t => t.id);
-      for (let k = 0; k < pools[p]; k++) armies[mine[Math.floor(Math.random() * mine.length)]]++;
+    log: [], returnPhase: null, lastDice: null, claimSlot: 0 };
+  log(`New game on ${m.name}. ${players[0].name} goes first.${n === 2 ? " A neutral army holds the third share and only defends." : ""}`);
+  if (!classic && $("auto-place").checked) {
+    players.forEach((_, pi) => {
+      const mine = m.territories.filter(t => owners[t.id] === pi).map(t => t.id);
+      for (let k = 0; k < pools[pi]; k++) armies[mine[Math.floor(Math.random() * mine.length)]]++;
     });
     state.pools = players.map(() => 0);
     beginTurn(0);
@@ -64,6 +75,54 @@ $("start-btn").addEventListener("click", () => {
   selected = targetSel = null; cardSel.clear(); pendingMove = null;
   showGame(); beep(523);
 });
+
+// Classic setup helpers (claim in turn order; 2-player neutral auto-claims/places).
+const neutralIdx = () => state.players.findIndex(pl => pl.neutral);
+function autoPlaceFor(pi, count) {
+  const mine = map().territories.filter(t => state.owners[t.id] === pi).map(t => t.id);
+  const k = Math.min(count, state.pools[pi]);
+  for (let i = 0; i < k && mine.length; i++) state.armies[mine[Math.floor(Math.random() * mine.length)]]++;
+  state.pools[pi] -= k;
+}
+function finishSetupIfDone() {
+  if (state.players.some((pl, i) => !pl.neutral && state.pools[i] > 0)) return false;
+  const ni = neutralIdx();
+  if (ni >= 0 && state.pools[ni] > 0) autoPlaceFor(ni, state.pools[ni]);
+  log("Setup complete. " + state.players[0].name + " takes the first turn.");
+  beginTurn(0);
+  return true;
+}
+function advancePlacement(from) {
+  if (finishSetupIfDone()) return;
+  let next = from;
+  do { next = (next + 1) % state.players.length; }
+  while (state.players[next].neutral || state.pools[next] === 0);
+  state.turn = next;
+}
+function afterHumanPlacement(p, placed) {
+  const ni = neutralIdx();
+  // Neutral places once per round (after Player 1), matching its equal pool.
+  if (ni >= 0 && p === 0 && state.pools[ni] > 0) autoPlaceFor(ni, placed);
+  advancePlacement(p);
+}
+function claimTerritory(id) {
+  const p = state.turn;
+  state.owners[id] = p; state.armies[id] = 1; state.pools[p]--; beep(560);
+  log(`${cur().name} claims ${tName(id)}.`);
+  // Advance the claim rotation, auto-claiming for the neutral army.
+  while (state.owners.includes(-1)) {
+    state.claimSlot = (state.claimSlot + 1) % state.players.length;
+    const slot = state.claimSlot;
+    if (!state.players[slot].neutral) { state.turn = slot; render(); return; }
+    const open = map().territories.filter(t => state.owners[t.id] === -1).map(t => t.id);
+    const pick = open[Math.floor(Math.random() * open.length)];
+    state.owners[pick] = slot; state.armies[pick] = 1; state.pools[slot]--;
+    log(`Neutral claims ${tName(pick)}.`);
+  }
+  state.phase = "setup"; state.turn = 0;
+  log(`All territories claimed. ${cur().name}, place one starting army at a time in turn order.`);
+  render();
+}
 
 function showGame() { $("setup").hidden = true; $("game").hidden = false; render(); }
 $("new-game-btn").addEventListener("click", () => {
@@ -93,7 +152,7 @@ function endTurn() {
     if (card) { cur().cards.push(card); log(`${cur().name} draws a territory card.`); }
   }
   let next = state.turn;
-  do { next = (next + 1) % state.players.length; } while (territoriesOf(state, next) === 0);
+  do { next = (next + 1) % state.players.length; } while (state.players[next].neutral || territoriesOf(state, next) === 0);
   beep(392); beginTurn(next); render();
 }
 
@@ -101,13 +160,14 @@ function endTurn() {
 function onTerritory(id) {
   if (!state || state.winner !== null || pendingMove) return;
   const p = state.turn, own = state.owners[id] === p;
+  if (state.phase === "claim") {
+    if (state.owners[id] === -1) claimTerritory(id);
+    return;
+  }
   if (state.phase === "setup") {
     if (own && state.pools[p] > 0) {
       state.armies[id]++; state.pools[p]--; beep(500);
-      if (state.pools[p] === 0) {
-        const next = state.pools.findIndex(x => x > 0);
-        if (next === -1) beginTurn(0); else { state.turn = next; log(`${cur().name}, place your starting armies.`); }
-      }
+      afterHumanPlacement(p, 1);
       render();
     }
     return;
@@ -189,6 +249,8 @@ function tradeCards() {
 // ---------- rendering ----------
 const DICE = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 function validTargets() {
+  if (state.phase === "claim") return new Set(map().territories.filter(t => state.owners[t.id] === -1).map(t => t.id));
+  if (state.phase === "setup") return new Set(map().territories.filter(t => state.owners[t.id] === state.turn).map(t => t.id));
   if (selected === null) return new Set();
   if (state.phase === "attack") return new Set(map().territories[selected].adjacent.filter(t => state.owners[t] !== state.turn));
   if (state.phase === "fortify") return new Set(map().territories.filter(t => t.id !== selected && connectedOwn(map(), state.owners, state.turn, selected, t.id)).map(t => t.id));
@@ -202,9 +264,11 @@ function renderMap() {
     const owner = state.players[state.owners[t.id]];
     const pts = t.points.map(p => p.join(",")).join(" ");
     const cls = t.id === selected || t.id === targetSel ? "selected" : valid.has(t.id) ? "valid" : "";
-    return `<polygon points="${pts}" fill="${owner.color}" fill-opacity="0.82" class="${cls}" data-id="${t.id}"><title>${t.name} — ${owner.name}, ${state.armies[t.id]} armies</title></polygon>
+    const fill = owner ? owner.color : "#334155";
+    const title = owner ? `${t.name} (${t.region}) — ${owner.name}, ${state.armies[t.id]} armies` : `${t.name} (${t.region}) — unclaimed`;
+    return `<polygon points="${pts}" fill="${fill}" fill-opacity="${owner ? 0.82 : 0.55}" class="${cls}" data-id="${t.id}"><title>${title}</title></polygon>
     <text x="${t.cx}" y="${t.cy - 14}">${t.name}</text>
-    <circle cx="${t.cx}" cy="${t.cy + 12}" r="15"/><text class="army" x="${t.cx}" y="${t.cy + 19}">${state.armies[t.id]}</text>`;
+    <circle cx="${t.cx}" cy="${t.cy + 12}" r="15"/><text class="army" x="${t.cx}" y="${t.cy + 19}">${owner ? state.armies[t.id] : "?"}</text>`;
   }).join("");
   svg.querySelectorAll("polygon").forEach(pg => pg.addEventListener("click", () => onTerritory(+pg.dataset.id)));
 }
@@ -227,13 +291,19 @@ function renderActions() {
     add("Move one fewer army", () => { pendingMove.chosen = Math.max(min, chosen - 1); render(); }, false, chosen <= min);
     add("Move one more army", () => { pendingMove.chosen = Math.min(max, chosen + 1); render(); }, false, chosen >= max);
     add(`Move ${chosen} armies into ${tName(to)}`, confirmMove, true);
+  } else if (state.phase === "claim") {
+    const open = state.owners.filter(o => o === -1).length;
+    prompt = `${name}: tap an unclaimed territory to claim it (${open} left). Players claim in turn order${neutralIdx() >= 0 ? "; the neutral army claims after you both" : ""}.`;
+    add("Claim a random territory for me", () => {
+      const ids = map().territories.filter(t => state.owners[t.id] === -1).map(t => t.id);
+      claimTerritory(ids[Math.floor(Math.random() * ids.length)]);
+    }, true);
   } else if (state.phase === "setup") {
-    prompt = `${name}: tap your territories to place ${state.pools[p]} starting armies.`;
+    prompt = `${name}: tap one of your territories to place an army (${state.pools[p]} left). Placement rotates in turn order${neutralIdx() >= 0 ? "; neutral armies are placed automatically each round" : ""}.`;
     add("Auto-place my remaining armies", () => {
-      const mine = map().territories.filter(t => state.owners[t.id] === p).map(t => t.id);
-      while (state.pools[p] > 0) { state.armies[mine[Math.floor(Math.random() * mine.length)]]++; state.pools[p]--; }
-      const next = state.pools.findIndex(x => x > 0);
-      if (next === -1) beginTurn(0); else state.turn = next;
+      const placed = state.pools[p];
+      autoPlaceFor(p, placed);
+      afterHumanPlacement(p, placed);
       render();
     }, true);
   } else if (state.phase === "trade") {
@@ -307,7 +377,7 @@ function renderCards() {
 function render() {
   if (!state) return;
   const banner = $("turn-banner");
-  const phaseText = { setup: "Place starting armies", trade: "Trade cards", deploy: `Deploy ${state.deployLeft} armies`, attack: "Attack", fortify: "Fortify", over: "Game over" }[state.phase];
+  const phaseText = { claim: "Claim territories", setup: "Place starting armies", trade: "Trade cards", deploy: `Deploy ${state.deployLeft} armies`, attack: "Attack", fortify: "Fortify", over: "Game over" }[state.phase];
   banner.style.background = state.winner !== null ? state.players[state.winner].color : cur().color;
   banner.innerHTML = state.winner !== null ? `🏆 ${state.players[state.winner].name} wins Worldfall!`
     : `${cur().name}'s turn<small>${phaseText} · ${territoriesOf(state, state.turn)} territories${state.winMode === "target" ? ` · target ${state.target}` : ""} · pass the phone to ${cur().name}</small>`;

@@ -1,11 +1,22 @@
 # Worldfall — spec
-Original territory-conquest game (own name, maps, art; no third-party board copy).
+Original territory-conquest game (own name, art, colors; geographic territory names; no third-party board copy or trade dress).
 Client-only, mobile-first installable PWA, pass-and-play 2–6, no AI in v1.
-Maps: quick original 24 territories / 4 regions (default); world 42 / 6 continents.
+Maps: quick original 24 territories / 4 regions (default); world 42 territories / 6 continents
+mirroring the classic structure — North America 9 (+5), South America 4 (+2), Europe 7 (+5),
+Africa 6 (+3), Asia 12 (+7), Australia 4 (+2) — with the classic adjacency graph and choke points
+(single Siam→Indonesia entry to Australia, Alaska–Kamchatka wrap, Brazil–North Africa,
+Ukraine hinge, Iceland/Britain/Scandinavia links, Middle East connections, Indonesia chain).
+Recognizable continent shapes drawn as original polygons; territories tappable at phone width with zoom/pan.
+Setup: classic by default on the world map — players claim one unclaimed territory at a time in
+turn order (1 army each), then place remaining starting armies one at a time in turn order
+(initial armies 40/35/30/25/20 for 2–6 players). Random deal + auto-place kept as an option
+(default on quick map). Auto-place-my-armies button available during placement.
+2 players: neutral third army claims the third share in rotation (auto-claim after both humans),
+places its starting armies automatically once per placement round, defends with dice, never
+attacks/reinforces/trades; domination requires taking neutral territories too.
 Turn: trade sets (forced at 5+ cards; escalating 4,6,8,10,12,15,+5; +2 on traded own territory),
-deploy max(3, territories/3)+region bonuses, attack (attacker ≤3 dice, defender ≤2, ties defender,
+deploy max(3, territories/3)+continent bonuses, attack (attacker ≤3 dice, defender ≤2, ties defender,
 blitz, move-in choice, elimination card capture, forced trade at 6+), fortify once via connected own path.
 Win: domination, or quick target held at turn start (configurable).
-Setup: random deal, initial armies auto-placed by default or manual tap placement.
 Full-sentence tap actions, map zoom/pan, silent autosave/resume, local stats, sounds, themes,
-how-to-play + install section. Asset version ?v=20261226-wf00001; bump on change and update sw.js cache.
+how-to-play + install section. Asset version ?v=20261230-wf00002; bump on change and update sw.js cache.

@@ -51,4 +51,32 @@ ok("win by domination and target", () => {
   assert.equal(checkWinner(t), 0);
   assert.equal(checkWinner({ ...t, turn: 1 }), null);
 });
+
+ok("world map classic split and bonuses", () => {
+  assert.deepEqual(MAPS.world.regions.map(r => r.territories.length), [9, 4, 7, 6, 12, 4]);
+  assert.deepEqual(MAPS.world.regions.map(r => r.bonus), [5, 2, 5, 3, 7, 2]);
+});
+ok("world choke points", () => {
+  const byName = Object.fromEntries(MAPS.world.territories.map(t => [t.name, t]));
+  const adj = n => byName[n].adjacent.map(i => MAPS.world.territories[i].name);
+  assert.ok(adj("Alaska").includes("Kamchatka"));
+  assert.ok(adj("Brazil").includes("North Africa"));
+  assert.deepEqual(adj("Indonesia").filter(n => ["Siam","New Guinea","W. Australia"].includes(n)).sort(),
+    ["New Guinea", "Siam", "W. Australia"]);
+  // Australia's only entry from outside is Siam -> Indonesia
+  const aus = new Set(MAPS.world.regions[5].territories);
+  const entries = MAPS.world.territories.filter(t => !aus.has(t.id) && t.adjacent.some(a => aus.has(a))).map(t => t.name);
+  assert.deepEqual(entries, ["Siam"]);
+  assert.ok(adj("Ukraine").length >= 6);
+  assert.ok(adj("Middle East").includes("East Africa") && adj("Middle East").includes("S. Europe"));
+  assert.ok(adj("Iceland").includes("Britain") && adj("Iceland").includes("Scandinavia") && adj("Iceland").includes("Greenland"));
+});
+ok("neutral army does not win or block domination check", () => {
+  const players = [{}, {}, { neutral: true }];
+  const owners = [...new Array(28).fill(0), ...new Array(14).fill(2)];
+  assert.equal(checkWinner({ players, owners, turn: 0, winMode: "domination", target: 28 }), null);
+  assert.equal(checkWinner({ players, owners: new Array(42).fill(0), turn: 0, winMode: "domination", target: 28 }), 0);
+  assert.equal(checkWinner({ players, owners, turn: 0, winMode: "target", target: 28 }), 0);
+  assert.equal(checkWinner({ players, owners, turn: 2, winMode: "target", target: 14 }), null);
+});
 console.log(`${passed} tests passed`);
