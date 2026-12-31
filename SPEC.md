@@ -19,4 +19,4 @@ deploy max(3, territories/3)+continent bonuses, attack (attacker ≤3 dice, defe
 blitz, move-in choice, elimination card capture, forced trade at 6+), fortify once via connected own path.
 Win: domination, or quick target held at turn start (configurable).
 Full-sentence tap actions, map zoom/pan, silent autosave/resume, local stats, sounds, themes,
-how-to-play + install section. Asset version ?v=20261230-wf00002; bump on change and update sw.js cache.
+how-to-play + install section. Asset version ?v=20261230-wf00003; bump on change and update sw.js cache.

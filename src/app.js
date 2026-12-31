@@ -1,4 +1,4 @@
-import { MAPS, PLAYER_COLORS, SYMBOLS, territoriesOf, reinforcements, tradeValue, isValidSet, rollDice, resolveBattle, connectedOwn, checkWinner, initialArmies, shuffle, NEUTRAL_COLOR } from "./engine.js?v=20261230-wf00002";
+import { MAPS, PLAYER_COLORS, SYMBOLS, territoriesOf, reinforcements, tradeValue, isValidSet, rollDice, resolveBattle, connectedOwn, checkWinner, initialArmies, shuffle, NEUTRAL_COLOR, WORLD_SEA_ROUTES } from "./engine.js?v=20261230-wf00003";
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = "worldfall-save-v1", STATS_KEY = "worldfall-stats-v1";
@@ -259,18 +259,42 @@ function validTargets() {
 function renderMap() {
   const valid = validTargets();
   const svg = $("map");
+  const m = map(), world = m.id === "world";
   svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.w * 0.6}`);
-  svg.innerHTML = map().territories.map(t => {
+  let backdrop = "";
+  if (world) {
+    const byName = Object.fromEntries(m.territories.map(t => [t.name, t]));
+    const routes = WORLD_SEA_ROUTES.map(([a, b]) => {
+      if (a === "Alaska") return `<path class="sea-route" d="M14,112 L0,112 M1000,112 L962,112"/>`;
+      const A = byName[a], B = byName[b];
+      return `<line class="sea-route" x1="${A.cx}" y1="${A.cy}" x2="${B.cx}" y2="${B.cy}"/>`;
+    }).join("");
+    let grat = "";
+    for (let y = 60; y < 600; y += 60) grat += `<line class="graticule" x1="0" y1="${y}" x2="1000" y2="${y}"/>`;
+    for (let x = 80; x < 1000; x += 80) grat += `<line class="graticule" x1="${x}" y1="0" x2="${x}" y2="600"/>`;
+    backdrop = `<defs><linearGradient id="ocean" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0a2648"/><stop offset="1" stop-color="#123f6e"/></linearGradient></defs>
+      <rect x="-200" y="-200" width="1400" height="1000" fill="url(#ocean)"/>${grat}${routes}`;
+  }
+  svg.innerHTML = backdrop + m.territories.map(t => {
     const owner = state.players[state.owners[t.id]];
     const pts = t.points.map(p => p.join(",")).join(" ");
     const cls = t.id === selected || t.id === targetSel ? "selected" : valid.has(t.id) ? "valid" : "";
-    const fill = owner ? owner.color : "#334155";
+    const fill = owner ? owner.color : (t.regionColor || "#334155");
     const title = owner ? `${t.name} (${t.region}) — ${owner.name}, ${state.armies[t.id]} armies` : `${t.name} (${t.region}) — unclaimed`;
-    return `<polygon points="${pts}" fill="${fill}" fill-opacity="${owner ? 0.82 : 0.55}" class="${cls}" data-id="${t.id}"><title>${title}</title></polygon>
-    <text x="${t.cx}" y="${t.cy - 14}">${t.name}</text>
-    <circle cx="${t.cx}" cy="${t.cy + 12}" r="15"/><text class="army" x="${t.cx}" y="${t.cy + 19}">${owner ? state.armies[t.id] : "?"}</text>`;
+    const label = t.label || t.name;
+    const lcls = label.length > 10 ? "tlabel small" : "tlabel";
+    return `<polygon points="${pts}" fill="${fill}" fill-opacity="${owner ? 0.88 : 0.92}" class="${cls}" data-id="${t.id}"><title>${title}</title></polygon>
+    <text class="${lcls}" x="${t.cx}" y="${t.cy - 14}">${label}</text>
+    <circle cx="${t.cx}" cy="${t.cy + 12}" r="14"/><text class="army" x="${t.cx}" y="${t.cy + 18}">${owner ? state.armies[t.id] : "?"}</text>`;
   }).join("");
   svg.querySelectorAll("polygon").forEach(pg => pg.addEventListener("click", () => onTerritory(+pg.dataset.id)));
+  const legend = $("continent-legend");
+  if (legend) {
+    legend.hidden = !world;
+    if (world) legend.innerHTML = m.regions.map(r =>
+      `<span class="legend-chip"><span class="dot" style="background:${r.color}"></span>${r.name} +${r.bonus}</span>`).join("");
+  }
 }
 function btn(label, fn, main = false, disabled = false) {
   return `<button class="${main ? "main" : ""}" data-act="${label}" ${disabled ? "disabled" : ""}>${label}</button>`;
