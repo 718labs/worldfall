@@ -85,4 +85,14 @@ ok("world adjacency unchanged from wf00002", () => {
   for (const t of MAPS.world.territories)
     assert.deepEqual(t.adjacent.map(i => MAPS.world.territories[i].name).sort(), expected[t.name], t.name);
 });
+ok("world territories have real-coastline shapes in canvas", () => {
+  for (const t of MAPS.world.territories) {
+    assert.ok(Array.isArray(t.points) && t.points.length >= 1, t.name);
+    for (const shape of t.points) {
+      assert.ok(shape.length >= 3, t.name);
+      for (const [x, y] of shape) assert.ok(x >= -5 && x <= 1005 && y >= -5 && y <= 605, `${t.name} ${x},${y}`);
+    }
+    assert.ok(t.cx > 0 && t.cx < 1000 && t.cy > 0 && t.cy < 600, t.name);
+  }
+});
 console.log(`${passed} tests passed`);

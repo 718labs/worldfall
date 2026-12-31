@@ -1,4 +1,4 @@
-import { MAPS, PLAYER_COLORS, SYMBOLS, territoriesOf, reinforcements, tradeValue, isValidSet, rollDice, resolveBattle, connectedOwn, checkWinner, initialArmies, shuffle, NEUTRAL_COLOR, WORLD_SEA_ROUTES } from "./engine.js?v=20261230-wf00003";
+import { MAPS, PLAYER_COLORS, SYMBOLS, territoriesOf, reinforcements, tradeValue, isValidSet, rollDice, resolveBattle, connectedOwn, checkWinner, initialArmies, shuffle, NEUTRAL_COLOR, WORLD_SEA_ROUTES } from "./engine.js?v=20261230-wf00004";
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = "worldfall-save-v1", STATS_KEY = "worldfall-stats-v1";
@@ -265,7 +265,7 @@ function renderMap() {
   if (world) {
     const byName = Object.fromEntries(m.territories.map(t => [t.name, t]));
     const routes = WORLD_SEA_ROUTES.map(([a, b]) => {
-      if (a === "Alaska") return `<path class="sea-route" d="M14,112 L0,112 M1000,112 L962,112"/>`;
+      if (a === "Alaska") return `<path class="sea-route" d="M122,80 L0,80 M905,84 L1000,84"/>`;
       const A = byName[a], B = byName[b];
       return `<line class="sea-route" x1="${A.cx}" y1="${A.cy}" x2="${B.cx}" y2="${B.cy}"/>`;
     }).join("");
@@ -278,14 +278,17 @@ function renderMap() {
   }
   svg.innerHTML = backdrop + m.territories.map(t => {
     const owner = state.players[state.owners[t.id]];
-    const pts = t.points.map(p => p.join(",")).join(" ");
+    const shapes = Array.isArray(t.points[0][0]) ? t.points : [t.points];
     const cls = t.id === selected || t.id === targetSel ? "selected" : valid.has(t.id) ? "valid" : "";
     const fill = owner ? owner.color : (t.regionColor || "#334155");
     const title = owner ? `${t.name} (${t.region}) — ${owner.name}, ${state.armies[t.id]} armies` : `${t.name} (${t.region}) — unclaimed`;
     const label = t.label || t.name;
     const lcls = label.length > 10 ? "tlabel small" : "tlabel";
-    return `<polygon points="${pts}" fill="${fill}" fill-opacity="${owner ? 0.88 : 0.92}" class="${cls}" data-id="${t.id}"><title>${title}</title></polygon>
-    <text class="${lcls}" x="${t.cx}" y="${t.cy - 14}">${label}</text>
+    const lx = t.lx ?? t.cx, ly = t.ly ?? t.cy - 14;
+    const leader = Math.abs(lx - t.cx) > 20 || Math.abs(ly - t.cy) > 20
+      ? `<line class="leader" x1="${t.cx}" y1="${t.cy + 6}" x2="${lx}" y2="${ly}"/>` : "";
+    return shapes.map(s => `<polygon points="${s.map(p => p.join(",")).join(" ")}" fill="${fill}" fill-opacity="${owner ? 0.88 : 0.92}" class="${cls}" data-id="${t.id}"><title>${title}</title></polygon>`).join("") + leader + `
+    <text class="${lcls}" x="${lx}" y="${ly + 4}">${label}</text>
     <circle cx="${t.cx}" cy="${t.cy + 12}" r="14"/><text class="army" x="${t.cx}" y="${t.cy + 18}">${owner ? state.armies[t.id] : "?"}</text>`;
   }).join("");
   svg.querySelectorAll("polygon").forEach(pg => pg.addEventListener("click", () => onTerritory(+pg.dataset.id)));
