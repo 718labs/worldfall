@@ -18,7 +18,8 @@ function buildMap(id, name, regions, bridges) {
   const territories = []; const regionList = [];
   for (const r of regions) {
     const ts = cluster(r.name, r.names, r.x, r.y, r.cols, r.dx, r.dy, territories.length);
-    regionList.push({ name: r.name, bonus: r.bonus, territories: ts.map(t => t.id) });
+    regionList.push({ name: r.name, bonus: r.bonus, color: r.color, territories: ts.map(t => t.id) });
+    ts.forEach(t => { t.regionColor = r.color; });
     territories.push(...ts);
   }
   const adj = territories.map(() => new Set());
@@ -39,10 +40,10 @@ function buildMap(id, name, regions, bridges) {
 }
 
 export const QUICK_MAP = buildMap("quick", "The Shattered Coast (quick, 24)", [
-  { name: "Emberfall", bonus: 2, x: 150, y: 110, cols: 3, dx: 115, dy: 92, names: ["Cinder Port", "Ashwood", "Ember Peak", "Sootmere", "Kindle Bay", "Pyre Fields"] },
-  { name: "Verdania", bonus: 2, x: 590, y: 110, cols: 3, dx: 115, dy: 92, names: ["Mossgate", "Fern Hollow", "Verdant Reach", "Thornwick", "Glenmere", "Briar Coast"] },
-  { name: "Frostmere", bonus: 2, x: 150, y: 390, cols: 3, dx: 115, dy: 92, names: ["Rime Harbor", "Palewood", "Frostfall", "Glacier Step", "Wintermere", "Snowline"] },
-  { name: "Dunewatch", bonus: 2, x: 590, y: 390, cols: 3, dx: 115, dy: 92, names: ["Sandgate", "Dune Sea", "Oasis Watch", "Mirage Flats", "Sunspire", "Salt Coast"] },
+  { name: "Emberfall", bonus: 2, color: "#e11d48", x: 150, y: 110, cols: 3, dx: 115, dy: 92, names: ["Cinder Port", "Ashwood", "Ember Peak", "Sootmere", "Kindle Bay", "Pyre Fields"] },
+  { name: "Verdania", bonus: 2, color: "#22c55e", x: 590, y: 110, cols: 3, dx: 115, dy: 92, names: ["Mossgate", "Fern Hollow", "Verdant Reach", "Thornwick", "Glenmere", "Briar Coast"] },
+  { name: "Frostmere", bonus: 2, color: "#3b82f6", x: 150, y: 390, cols: 3, dx: 115, dy: 92, names: ["Rime Harbor", "Palewood", "Frostfall", "Glacier Step", "Wintermere", "Snowline"] },
+  { name: "Dunewatch", bonus: 2, color: "#f59e0b", x: 590, y: 390, cols: 3, dx: 115, dy: 92, names: ["Sandgate", "Dune Sea", "Oasis Watch", "Mirage Flats", "Sunspire", "Salt Coast"] },
 ], [[2, 6], [5, 9], [4, 13], [3, 12], [10, 19], [11, 18], [14, 21], [8, 17]]);
 
 // World map: real coastlines from public-domain Natural Earth boundaries (50m),

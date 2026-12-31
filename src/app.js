@@ -1,5 +1,5 @@
-import { MAPS, PLAYER_COLORS, SYMBOLS, territoriesOf, reinforcements, tradeValue, isValidSet, rollDice, resolveBattle, connectedOwn, checkWinner, initialArmies, shuffle, NEUTRAL_COLOR, WORLD_SEA_ROUTES } from "./engine.js?v=20261230-wf00006";
-import { clampView, zoomBy, panBy, pinchView, doubleTapWidth, annotationScale, focusView, nearestWithin, viewPoint, HOME_VIEW } from "./view.js?v=20261230-wf00006";
+import { MAPS, PLAYER_COLORS, SYMBOLS, territoriesOf, reinforcements, tradeValue, isValidSet, rollDice, resolveBattle, connectedOwn, checkWinner, initialArmies, shuffle, NEUTRAL_COLOR, WORLD_SEA_ROUTES } from "./engine.js?v=20261231-wf00007";
+import { clampView, zoomBy, panBy, pinchView, doubleTapWidth, annotationScale, focusView, nearestWithin, viewPoint, HOME_VIEW } from "./view.js?v=20261231-wf00007";
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = "worldfall-save-v1", STATS_KEY = "worldfall-stats-v1";
@@ -63,7 +63,7 @@ $("start-btn").addEventListener("click", () => {
   state = { mapId, players, owners, armies, deck, discard: [], turn: 0, phase, pools,
     deployLeft: 0, tradeCount: 0, captured: false, fortified: false, winner: null,
     winMode: $("win-select").value, target: Math.min(m.territories.length, Math.max(5, +$("target-input").value || 16)),
-    log: [], returnPhase: null, lastDice: null, claimSlot: 0 };
+    log: [], returnPhase: null, lastDice: null, claimSlot: 0, lastPlaced: null };
   log(`New game on ${m.name}. ${players[0].name} goes first.${n === 2 ? " A neutral army holds the third share and only defends." : ""}`);
   if (!classic && $("auto-place").checked) {
     players.forEach((_, pi) => {
@@ -108,7 +108,7 @@ function afterHumanPlacement(p, placed) {
 }
 function claimTerritory(id) {
   const p = state.turn;
-  state.owners[id] = p; state.armies[id] = 1; state.pools[p]--; beep(560);
+  state.owners[id] = p; state.armies[id] = 1; state.pools[p]--; state.lastPlaced = { id, player: p, delta: 1 }; beep(560);
   log(`${cur().name} claims ${tName(id)}.`);
   // Advance the claim rotation, auto-claiming for the neutral army.
   while (state.owners.includes(-1)) {
@@ -167,7 +167,7 @@ function onTerritory(id) {
   }
   if (state.phase === "setup") {
     if (own && state.pools[p] > 0) {
-      state.armies[id]++; state.pools[p]--; beep(500);
+      state.armies[id]++; state.pools[p]--; state.lastPlaced = { id, player: p, delta: 1 }; beep(500);
       afterHumanPlacement(p, 1);
       render();
     }
@@ -252,7 +252,12 @@ const DICE = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 function validTargets() {
   if (state.phase === "claim") return new Set(map().territories.filter(t => state.owners[t.id] === -1).map(t => t.id));
   if (state.phase === "setup") return new Set(map().territories.filter(t => state.owners[t.id] === state.turn).map(t => t.id));
-  if (selected === null) return new Set();
+  if (state.phase === "deploy") return new Set(map().territories.filter(t => state.owners[t.id] === state.turn).map(t => t.id));
+  if (selected === null) {
+    if (state.phase === "attack" || state.phase === "fortify")
+      return new Set(map().territories.filter(t => state.owners[t.id] === state.turn && state.armies[t.id] > 1).map(t => t.id));
+    return new Set();
+  }
   if (state.phase === "attack") return new Set(map().territories[selected].adjacent.filter(t => state.owners[t] !== state.turn));
   if (state.phase === "fortify") return new Set(map().territories.filter(t => t.id !== selected && connectedOwn(map(), state.owners, state.turn, selected, t.id)).map(t => t.id));
   return new Set();
@@ -282,7 +287,7 @@ function renderMap() {
     const owner = state.players[state.owners[t.id]];
     const shapes = Array.isArray(t.points[0][0]) ? t.points : [t.points];
     const cls = t.id === selected || t.id === targetSel ? "selected" : valid.has(t.id) ? "valid" : "";
-    const fill = owner ? owner.color : (t.regionColor || "#334155");
+    const fill = t.regionColor || "#334155"; // same continent map in every phase; owner is the badge color
     const title = owner ? `${t.name} (${t.region}) — ${owner.name}, ${state.armies[t.id]} armies` : `${t.name} (${t.region}) — unclaimed`;
     const label = t.label || t.name;
     const lcls = label.length > 10 ? "tlabel small" : "tlabel";
@@ -290,15 +295,19 @@ function renderMap() {
     const leader = Math.abs(lx - t.cx) > 20 || Math.abs(ly - t.cy) > 20
       ? `<line class="leader" x1="${t.cx}" y1="${t.cy + 6}" x2="${lx}" y2="${ly}"/>` : "";
     const fs = (label.length > 10 ? 11.5 : 13.5) * zs;
-    return shapes.map(s => `<polygon points="${s.map(p => p.join(",")).join(" ")}" fill="${fill}" fill-opacity="${owner ? 0.88 : 0.92}" class="${cls}" data-id="${t.id}"><title>${title}</title></polygon>`).join("") + leader + `
+    const badgeY = t.cy + 12 * zs;
+    const last = state.lastPlaced && state.lastPlaced.id === t.id
+      ? `<circle class="last-placed" cx="${t.cx}" cy="${badgeY}" r="${(21 * zs).toFixed(1)}"/><text class="last-delta" font-size="${(15 * zs).toFixed(1)}" x="${t.cx + 24 * zs}" y="${badgeY - 14 * zs}">+${state.lastPlaced.delta}</text>` : "";
+    return shapes.map(s => `<polygon points="${s.map(p => p.join(",")).join(" ")}" fill="${fill}" fill-opacity="0.92" class="${cls}" data-id="${t.id}"><title>${title}</title></polygon>`).join("") + leader + `
     <text class="${lcls}" font-size="${fs.toFixed(1)}" x="${lx}" y="${ly + 4 * zs}">${label}</text>
-    <circle cx="${t.cx}" cy="${t.cy + 12 * zs}" r="${(14 * zs).toFixed(1)}"/><text class="army" font-size="${(19 * zs).toFixed(1)}" x="${t.cx}" y="${t.cy + 18 * zs}">${owner ? state.armies[t.id] : "?"}</text>`;
+    <circle class="badge" style="fill:${owner ? owner.color : "#475569"}" cx="${t.cx}" cy="${badgeY}" r="${(14 * zs).toFixed(1)}"/><text class="army" font-size="${(19 * zs).toFixed(1)}" x="${t.cx}" y="${t.cy + 18 * zs}">${owner ? state.armies[t.id] : "?"}</text>${last}`;
   }).join("");
   const legend = $("continent-legend");
   if (legend) {
     legend.hidden = !world;
     if (world) legend.innerHTML = m.regions.map(r =>
-      `<span class="legend-chip"><span class="dot" style="background:${r.color}"></span>${r.name} +${r.bonus}</span>`).join("");
+      `<span class="legend-chip"><span class="dot" style="background:${r.color}"></span>${r.name} +${r.bonus}</span>`).join("")
+      + `<span class="legend-chip">Army badge color = owner</span>`;
   }
 }
 function btn(label, fn, main = false, disabled = false) {
@@ -328,7 +337,7 @@ function renderActions() {
       claimTerritory(ids[Math.floor(Math.random() * ids.length)]);
     }, true);
   } else if (state.phase === "setup") {
-    prompt = `${name}: tap one of your territories to place an army (${state.pools[p]} left). Placement rotates in turn order${neutralIdx() >= 0 ? "; neutral armies are placed automatically each round" : ""}.`;
+    prompt = `${name}: tap one of your territories (your badge color, dashed outline) to place an army (${state.pools[p]} left). Continent colors stay put; placement rotates in turn order${neutralIdx() >= 0 ? "; neutral armies are placed automatically each round" : ""}.`;
     add("Auto-place my remaining armies", () => {
       const placed = state.pools[p];
       autoPlaceFor(p, placed);
@@ -374,7 +383,7 @@ function renderActions() {
       add("Move one fewer army", () => { fortifyAmt = Math.max(1, fortifyAmt - 1); render(); }, false, fortifyAmt <= 1);
       add("Move one more army", () => { fortifyAmt = Math.min(max, fortifyAmt + 1); render(); }, false, fortifyAmt >= max);
       add(`Move ${fortifyAmt} armies to ${tName(targetSel)} and end turn`, () => {
-        state.armies[selected] -= fortifyAmt; state.armies[targetSel] += fortifyAmt;
+        state.armies[selected] -= fortifyAmt; state.armies[targetSel] += fortifyAmt; state.lastPlaced = { id: targetSel, player: state.turn, delta: fortifyAmt };
         log(`${name} fortifies ${tName(targetSel)} with ${fortifyAmt} armies.`);
         selected = targetSel = null; endTurn();
       }, true);
@@ -386,7 +395,7 @@ function renderActions() {
 }
 function deploy(n) {
   n = Math.min(n, state.deployLeft);
-  state.armies[selected] += n; state.deployLeft -= n; beep(500);
+  state.armies[selected] += n; state.deployLeft -= n; state.lastPlaced = { id: selected, player: state.turn, delta: n }; beep(500);
   if (state.deployLeft === 0) { state.phase = "attack"; selected = targetSel = null; log(`${cur().name} finishes deploying and may attack.`); }
   render();
 }
@@ -414,7 +423,7 @@ function render() {
     `<span class="player-chip ${i === state.turn && state.winner === null ? "active" : ""} ${territoriesOf(state, i) === 0 ? "dead" : ""}" style="background:${pl.color}">${pl.name} · ${territoriesOf(state, i)} terr · ${pl.cards.length} cards</span>`).join("");
   const hint = $("rotate-hint");
   if (hint) hint.hidden = !(state.mapId === "world" && !localStorage.getItem("worldfall-rotate-dismissed"));
-  renderMap(); renderActions(); renderCards();
+  renderMap(); renderActions(); renderCards(); renderMapStatus();
   $("log").innerHTML = state.log.map(l => `<div>${l}</div>`).join("");
   if (state.winner === null) save();
 }

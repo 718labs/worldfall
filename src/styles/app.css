@@ -58,3 +58,11 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .rotate-hint{display:none;position:absolute;left:10px;top:10px;z-index:2;background:rgba(15,23,42,.88);color:#fff;border:1px solid var(--border);border-radius:999px;padding:8px 12px;font:600 13px Inter,sans-serif}
 .rotate-hint button{background:none;border:0;color:#fff;cursor:pointer;font-size:13px;padding:2px 4px}
 @media(orientation:portrait) and (max-width:640px){.rotate-hint:not([hidden]){display:block}}
+
+#map circle.badge{stroke:#fff;stroke-width:2}
+#map .last-placed{fill:none;stroke:#fff;stroke-width:3;pointer-events:none;animation:lastpulse 1s ease-in-out infinite alternate}
+#map .last-delta{fill:#fde68a;font-weight:800;pointer-events:none}
+@keyframes lastpulse{from{stroke-opacity:.35}to{stroke-opacity:1}}
+.map-status{position:absolute;left:10px;bottom:10px;z-index:2;display:flex;gap:8px;align-items:center;max-width:calc(100% - 80px);background:rgba(15,23,42,.9);color:#fff;border:1px solid var(--border);border-radius:999px;padding:8px 13px;font:600 13px Inter,sans-serif}
+.map-status[hidden]{display:none}
+.map-status .dot{width:14px;height:14px;border-radius:50%;flex:none;border:2px solid #fff}

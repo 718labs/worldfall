@@ -7,7 +7,7 @@
 <link rel="icon" href="favicon.ico" sizes="any"/><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"/><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png"/>
 <link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet"/>
-<link rel="stylesheet" href="src/styles/app.css?v=20261230-wf00006"/>
+<link rel="stylesheet" href="src/styles/app.css?v=20261231-wf00007"/>
 <link rel="manifest" href="manifest.webmanifest"/><meta name="mobile-web-app-capable" content="yes"/><meta name="apple-mobile-web-app-capable" content="yes"/><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/><meta name="apple-mobile-web-app-title" content="Worldfall"/>
 </head><body>
 <div class="app-shell">
@@ -36,6 +36,7 @@
 <div id="turn-banner" class="turn-banner"></div>
 <div class="map-wrap">
 <svg id="map" viewBox="0 0 1000 600" role="img" aria-label="Game map"></svg>
+<div id="map-status" class="map-status" hidden></div>
 <div id="rotate-hint" class="rotate-hint" hidden>↻ Rotate for the world map <button id="rotate-dismiss" aria-label="Dismiss">✕</button></div>
 <div class="zoom"><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button><button id="zoom-reset" aria-label="Reset zoom">⌂</button></div>
 </div>
@@ -51,7 +52,7 @@
 <p><strong>Goal:</strong> conquer every territory, or in quick-target mode be first to hold the target number of territories at the start of your turn.</p>
 <p><strong>Each turn:</strong> 1) Trade card sets if you want (you must trade with 5 or more cards). A set is three of a kind, one of each symbol, or any set with a wild. Trades pay 4, 6, 8, 10, 12, 15, then +5 each time. 2) Deploy reinforcements: one army for every three territories (minimum 3), plus a bonus for holding a whole region. 3) Attack neighboring enemy territories: roll up to 3 dice, the defender up to 2, highest dice pair off, ties go to the defender. Capture a territory and you must move armies in. 4) Fortify once, moving armies between your connected territories.</p>
 <p><strong>World map:</strong> 42 territories on 6 continents — North America 9 (+5), South America 4 (+2), Europe 7 (+5), Africa 6 (+3), Asia 12 (+7), Australia 4 (+2). Hold a whole continent at the start of your turn to collect its bonus. Asia is rich but exposed on every side; Australia pays little and has one way in, through Indonesia.</p>
-<p><strong>Classic setup:</strong> players claim one unclaimed territory at a time in turn order, then place their remaining starting armies one at a time in turn order. With 2 players a neutral army claims and holds the third share of the map: it defends with dice but never attacks, reinforces, or trades cards, and its starting armies are placed automatically. To win by domination you must take the neutral territories too.</p>
+<p><strong>Classic setup:</strong> continent colors never change; the army badge color shows who owns a territory. Players claim one unclaimed territory at a time in turn order, then place their remaining starting armies one at a time in turn order. With 2 players a neutral army claims and holds the third share of the map: it defends with dice but never attacks, reinforces, or trades cards, and its starting armies are placed automatically. To win by domination you must take the neutral territories too.</p>
 <p>Capture at least one territory on your turn to draw a card. Eliminate a player and you take their cards. Pass the phone when your turn ends.</p>
 <h3>Install on your phone</h3>
 <p>Android: tap Install app when offered, or use the browser menu → Install app. iPhone/iPad: in Safari tap Share → Add to Home Screen. Desktop Chrome/Edge: use the install icon in the address bar. Installed, Worldfall plays full-screen and offline; your game and stats stay on this device.</p>
@@ -59,6 +60,6 @@
 
 <dialog id="stats-dialog"><h2>Statistics</h2><div id="stats-body"></div><button class="primary close-dialog">Close</button></dialog>
 </div>
-<script type="module" src="src/app.js?v=20261230-wf00006"></script>
-<script src="src/pwa.js?v=20261230-wf00006"></script>
+<script type="module" src="src/app.js?v=20261231-wf00007"></script>
+<script src="src/pwa.js?v=20261231-wf00007"></script>
 </body></html>
