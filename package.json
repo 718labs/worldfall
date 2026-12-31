@@ -1,1 +1,8 @@
-{"name":"worldfall","private":true,"type":"module","scripts":{"test":"node tests/engine.test.mjs"}}
+{
+  "name": "worldfall",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/engine.test.mjs && node tests/view.test.mjs"
+  }
+}

@@ -1,4 +1,5 @@
-import { MAPS, PLAYER_COLORS, SYMBOLS, territoriesOf, reinforcements, tradeValue, isValidSet, rollDice, resolveBattle, connectedOwn, checkWinner, initialArmies, shuffle, NEUTRAL_COLOR, WORLD_SEA_ROUTES } from "./engine.js?v=20261230-wf00004";
+import { MAPS, PLAYER_COLORS, SYMBOLS, territoriesOf, reinforcements, tradeValue, isValidSet, rollDice, resolveBattle, connectedOwn, checkWinner, initialArmies, shuffle, NEUTRAL_COLOR, WORLD_SEA_ROUTES } from "./engine.js?v=20261230-wf00005";
+import { clampView, zoomBy, panBy, pinchView, doubleTapWidth, annotationScale, HOME_VIEW } from "./view.js?v=20261230-wf00005";
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = "worldfall-save-v1", STATS_KEY = "worldfall-stats-v1";
@@ -260,7 +261,8 @@ function renderMap() {
   const valid = validTargets();
   const svg = $("map");
   const m = map(), world = m.id === "world";
-  svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.w * 0.6}`);
+  applyView();
+  const zs = annotationScale(view.w) * (svg.clientWidth && svg.clientWidth < 640 ? 1.25 : 1);
   let backdrop = "";
   if (world) {
     const byName = Object.fromEntries(m.territories.map(t => [t.name, t]));
@@ -287,11 +289,11 @@ function renderMap() {
     const lx = t.lx ?? t.cx, ly = t.ly ?? t.cy - 14;
     const leader = Math.abs(lx - t.cx) > 20 || Math.abs(ly - t.cy) > 20
       ? `<line class="leader" x1="${t.cx}" y1="${t.cy + 6}" x2="${lx}" y2="${ly}"/>` : "";
+    const fs = (label.length > 10 ? 11.5 : 13.5) * zs;
     return shapes.map(s => `<polygon points="${s.map(p => p.join(",")).join(" ")}" fill="${fill}" fill-opacity="${owner ? 0.88 : 0.92}" class="${cls}" data-id="${t.id}"><title>${title}</title></polygon>`).join("") + leader + `
-    <text class="${lcls}" x="${lx}" y="${ly + 4}">${label}</text>
-    <circle cx="${t.cx}" cy="${t.cy + 12}" r="14"/><text class="army" x="${t.cx}" y="${t.cy + 18}">${owner ? state.armies[t.id] : "?"}</text>`;
+    <text class="${lcls}" font-size="${fs.toFixed(1)}" x="${lx}" y="${ly + 4 * zs}">${label}</text>
+    <circle cx="${t.cx}" cy="${t.cy + 12 * zs}" r="${(14 * zs).toFixed(1)}"/><text class="army" font-size="${(19 * zs).toFixed(1)}" x="${t.cx}" y="${t.cy + 18 * zs}">${owner ? state.armies[t.id] : "?"}</text>`;
   }).join("");
-  svg.querySelectorAll("polygon").forEach(pg => pg.addEventListener("click", () => onTerritory(+pg.dataset.id)));
   const legend = $("continent-legend");
   if (legend) {
     legend.hidden = !world;
@@ -415,20 +417,112 @@ function render() {
   if (state.winner === null) save();
 }
 
-// zoom / pan
-$("zoom-in").addEventListener("click", () => { view.w = Math.max(380, view.w * 0.75); renderMap(); });
-$("zoom-out").addEventListener("click", () => { view.w = Math.min(1000, view.w * 1.33); view.x = Math.min(view.x, 1000 - view.w); view.y = Math.min(view.y, 600 - view.w * 0.6); renderMap(); });
-$("zoom-reset").addEventListener("click", () => { view = { x: 0, y: 0, w: 1000 }; renderMap(); });
-let drag = null;
-$("map").addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y }; });
-$("map").addEventListener("pointermove", e => {
-  if (!drag || view.w >= 1000) return;
-  const scale = view.w / $("map").clientWidth;
-  view.x = Math.max(0, Math.min(1000 - view.w, drag.vx - (e.clientX - drag.x) * scale));
-  view.y = Math.max(0, Math.min(600 - view.w * 0.6, drag.vy - (e.clientY - drag.y) * scale));
-  renderMap();
+// ---------- map gestures: pinch / drag-pan / double-tap / wheel ----------
+// Tap fires onTerritory only if the pointer barely moved; a second tap
+// within 280ms cancels the pending tap and zooms instead.
+function applyView() { $("map").setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.w * 0.6}`); }
+const pointers = new Map();
+let gesture = null, pendingTap = null, lastTap = null, inertia = null, wheelTimer = null;
+const TAP_SLOP = 9; // px
+function mapFrac(e) {
+  const r = $("map").getBoundingClientRect();
+  return { fx: (e.clientX - r.left) / r.width, fy: (e.clientY - r.top) / r.height, rectW: r.width };
+}
+function stopInertia() { if (inertia) cancelAnimationFrame(inertia); inertia = null; }
+function startInertia(vx, vy) {
+  stopInertia();
+  let last = performance.now();
+  const step = now => {
+    const dt = Math.min(50, now - last); last = now;
+    view = panBy(view, vx * dt, vy * dt, $("map").clientWidth);
+    applyView();
+    const decay = Math.pow(0.94, dt / 16.7);
+    vx *= decay; vy *= decay;
+    inertia = Math.hypot(vx, vy) > 0.02 ? requestAnimationFrame(step) : null;
+    if (!inertia) renderMap(); // rescale labels/badges at rest
+  };
+  inertia = requestAnimationFrame(step);
+}
+$("zoom-in").addEventListener("click", () => { stopInertia(); view = zoomBy(view, 0.5, 0.5, 0.66); renderMap(); });
+$("zoom-out").addEventListener("click", () => { stopInertia(); view = zoomBy(view, 0.5, 0.5, 1.5); renderMap(); });
+$("zoom-reset").addEventListener("click", () => { stopInertia(); view = { ...HOME_VIEW }; renderMap(); });
+const mapEl = $("map");
+mapEl.addEventListener("pointerdown", e => {
+  stopInertia();
+  mapEl.setPointerCapture?.(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) {
+    const poly = e.target.closest?.("polygon");
+    gesture = { kind: "maybe-tap", startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY,
+      lastT: performance.now(), vx: 0, vy: 0, territory: poly ? +poly.dataset.id : null };
+  } else if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const mid = { clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 };
+    gesture = { kind: "pinch", startView: { ...view },
+      startDist: Math.hypot(a.x - b.x, a.y - b.y), startMid: mapFrac(mid) };
+    if (pendingTap) { clearTimeout(pendingTap.timer); pendingTap = null; }
+  }
 });
-$("map").addEventListener("pointerup", () => { drag = null; });
+mapEl.addEventListener("pointermove", e => {
+  if (!pointers.has(e.pointerId) || !gesture) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (gesture.kind === "pinch" && pointers.size >= 2) {
+    const [a, b] = [...pointers.values()];
+    const mid = { clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 };
+    view = pinchView(gesture.startView, gesture.startDist, gesture.startMid,
+      Math.hypot(a.x - b.x, a.y - b.y), mapFrac(mid));
+    applyView();
+    return;
+  }
+  if (gesture.kind === "maybe-tap" || gesture.kind === "pan") {
+    if (Math.hypot(e.clientX - gesture.startX, e.clientY - gesture.startY) > TAP_SLOP) gesture.kind = "pan";
+    if (gesture.kind === "pan") {
+      const now = performance.now(), dt = Math.max(1, now - gesture.lastT);
+      gesture.vx = 0.7 * gesture.vx + 0.3 * ((e.clientX - gesture.lastX) / dt);
+      gesture.vy = 0.7 * gesture.vy + 0.3 * ((e.clientY - gesture.lastY) / dt);
+      view = panBy(view, e.clientX - gesture.lastX, e.clientY - gesture.lastY, mapEl.clientWidth);
+      applyView();
+    }
+    gesture.lastX = e.clientX; gesture.lastY = e.clientY; gesture.lastT = performance.now();
+  }
+});
+function endPointer(e) {
+  const wasPinch = gesture?.kind === "pinch";
+  pointers.delete(e.pointerId);
+  if (pointers.size > 0) { if (wasPinch) gesture = { kind: "dead" }; return; }
+  const g = gesture; gesture = null;
+  if (!g || g.kind === "dead") { if (wasPinch) renderMap(); return; }
+  if (g.kind === "pinch") { renderMap(); return; }
+  if (g.kind === "pan") {
+    if (Math.hypot(g.vx, g.vy) > 0.25 && view.w < 1000) startInertia(g.vx, g.vy);
+    else renderMap();
+    return;
+  }
+  // Tap: check for double-tap before firing the territory action.
+  const now = performance.now();
+  if (lastTap && now - lastTap.t < 280 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) {
+    if (pendingTap) { clearTimeout(pendingTap.timer); pendingTap = null; }
+    lastTap = null;
+    const f = mapFrac(e), target = doubleTapWidth(view.w);
+    view = target >= 1000 ? { ...HOME_VIEW } : zoomBy(view, f.fx, f.fy, target / view.w);
+    renderMap();
+    return;
+  }
+  lastTap = { t: now, x: e.clientX, y: e.clientY };
+  if (g.territory !== null) {
+    const id = g.territory;
+    pendingTap = { timer: setTimeout(() => { pendingTap = null; lastTap = null; onTerritory(id); }, 280) };
+  }
+}
+mapEl.addEventListener("pointerup", endPointer);
+mapEl.addEventListener("pointercancel", e => { pointers.delete(e.pointerId); if (!pointers.size) gesture = null; });
+mapEl.addEventListener("wheel", e => {
+  e.preventDefault(); stopInertia();
+  const f = mapFrac(e);
+  view = zoomBy(view, f.fx, f.fy, Math.exp(e.deltaY * 0.0016));
+  applyView();
+  clearTimeout(wheelTimer); wheelTimer = setTimeout(renderMap, 140);
+}, { passive: false });
 
 // header
 $("rules-btn").addEventListener("click", () => $("rules-dialog").showModal());

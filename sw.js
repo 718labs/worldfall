@@ -1,6 +1,6 @@
-// Worldfall service worker. Bump cache with asset version (?v=20261230-wf00004).
-const CACHE="worldfall-20261230-wf00004";
-const SHELL=["./","./index.html","./manifest.webmanifest","./src/styles/app.css?v=20261230-wf00004","./src/app.js?v=20261230-wf00004","./src/engine.js?v=20261230-wf00004","./src/pwa.js?v=20261230-wf00004","./favicon.ico","./favicon-32.png","./apple-touch-icon.png","./icon-192.png","./icon-512.png","./maskable-512.png"];
+// Worldfall service worker. Bump cache with asset version (?v=20261230-wf00005).
+const CACHE="worldfall-20261230-wf00005";
+const SHELL=["./","./index.html","./manifest.webmanifest","./src/styles/app.css?v=20261230-wf00005","./src/app.js?v=20261230-wf00005","./src/engine.js?v=20261230-wf00005","./src/view.js?v=20261230-wf00005","./src/pwa.js?v=20261230-wf00005","./favicon.ico","./favicon-32.png","./apple-touch-icon.png","./icon-192.png","./icon-512.png","./maskable-512.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener("fetch",e=>{const{request}=e;if(request.method!=="GET")return;
